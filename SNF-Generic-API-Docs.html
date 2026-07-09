@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SNF Generic API Documentation</title>
+  <style>
+    body { margin: 0; padding: 0; }
+  </style>
+</head>
+<body>
+  <div id="redoc-container"></div>
+  <script src="https://cdn.redoc.ly/redoc/latest/bundles/redoc.standalone.js"></script>
+  <script>
+    const spec = {
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SNF Generic API",
+    "version": "0.1.0",
+    "description": "API for ingesting closed interactions metadata (and optional media references) into Store & Forward."
+  },
+  "servers": [
+    {
+      "url": "https://api-na1.test.nice-incontact.com/api/store-and-forward/v1"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "StoreAndForwardGeneric",
+      "description": "Store and Forward generic ingestion operations"
+    }
+  ],
+  "paths": {
+    "/interaction-ingestion-jobs": {
+      "post": {
+        "tags": ["StoreAndForwardGeneric"],
+        "summary": "Create a new ingestion job",
+        "description": "Creates a new interaction ingestion job by validating and submitting interaction metadata and generating upload URLs for associated media. For each interaction, systemName is extracted from the leadingAgent's externalIdentifier and resolved synchronously to systemId before job acceptance. Interactions older than 30 days (by interaction.startTime) must be rejected.",
+        "operationId": "createInteractionIngestionJob",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["file"],
+                "properties": {
+                  "file": {
+                    "description": "<ul><li>The request body must be a ZIP archive.</li><li>The ZIP must contain exactly one JSON file at the root level.</li><li>The ZIP must not contain folders or additional files.</li><li>The JSON file must be valid UTF-8 encoded JSON.</li><li>The JSON file must conform to the InteractionsIngestionManifest schema (see components/schemas/InteractionsIngestionManifest).</li></ul>",
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Job accepted and processing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateJobResponse"
+                },
+                "examples": {
+                  "runningWithMediaUploadUrls": {
+                    "value": {
+                      "tenantId": "string",
+                      "traceId": "string",
+                      "jobId": "string",
+                      "status": "RUNNING",
+                      "creationTime": "2026-04-28T08:09:23.302Z",
+                      "completionTime": null,
+                      "uploadUrlValidityMinutes": 5,
+                      "interactionCounters": {
+                        "total": 1,
+                        "succeeded": 0,
+                        "failed": 0,
+                        "inProgress": 1
+                      },
+                      "mediaUploadUrls": [
+                        {
+                          "systemName": "string",
+                          "interactionId": "string",
+                          "mediaId": "string",
+                          "mediaType": "AUDIO",
+                          "uploadUrl": "https://example.com/",
+                          "httpMethod": "PUT",
+                          "headers": {
+                            "Content-Type": "audio/wav",
+                            "Content-MD5": "string"
+                          },
+                          "uploadUrlExpiresAt": "2026-04-28T08:14:23.302Z",
+                          "maxSizeBytes": 2147483648
+                        }
+                      ]
+                    }
+                  },
+                  "failedAllInteractionsInvalid": {
+                    "value": {
+                      "tenantId": "string",
+                      "jobId": "string",
+                      "status": "FAILED",
+                      "creationTime": "2026-04-28T08:09:23.302Z",
+                      "completionTime": null,
+                      "interactionCounters": {
+                        "total": 2,
+                        "succeeded": 0,
+                        "failed": 2,
+                        "inProgress": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fatal validation error (invalid ZIP structure or unparseable JSON)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponse"
+                },
+                "example": {
+                  "error_code": "INVALID_JSON_CONTENT",
+                  "statusCode": 400,
+                  "message": "Invalid JSON content",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized (invalid token)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponse"
+                },
+                "example": {
+                  "error_code": "AUTH_FAILED",
+                  "statusCode": 401,
+                  "message": "Authentication failed",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (token valid but not allowed to ingest)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponse"
+                },
+                "example": {
+                  "error_code": "AUTHORIZATION_FAILED",
+                  "statusCode": 403,
+                  "message": "Request blocked: your account does not have permission to upload interactions via the Voice/Digital API. Please contact your CXone administrator.",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayloadTooLargeErrorResponse"
+                },
+                "example": {
+                  "error_code": "PAYLOAD_TOO_LARGE",
+                  "statusCode": 413,
+                  "message": "Payload too large",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsErrorResponse"
+                },
+                "example": {
+                  "error_code": "TOO_MANY_REQUESTS",
+                  "statusCode": 429,
+                  "message": "Too many requests",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponse"
+                },
+                "example": {
+                  "error_code": "SERVER_ERROR",
+                  "statusCode": 500,
+                  "message": "Internal server error",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorResponse"
+                },
+                "example": {
+                  "error_code": "SERVICE_UNAVAILABLE",
+                  "statusCode": 503,
+                  "message": "Service unavailable",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction-ingestion-jobs/{jobId}": {
+      "get": {
+        "tags": ["StoreAndForwardGeneric"],
+        "summary": "Get job status",
+        "description": "Retrieves the current status and summary details of a specific interaction ingestion job.",
+        "operationId": "getInteractionIngestionJob",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/jobId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request (missing request headers)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingHeadersErrorResponse"
+                },
+                "example": {
+                  "error_code": "MISSING_HEADERS",
+                  "message": "Missing headers in request",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponse"
+                },
+                "examples": {
+                  "authenticationFailed": {
+                    "value": {
+                      "error_code": "AUTHENTICATION_FAILED",
+                      "statusCode": 401,
+                      "message": "Authentication failed",
+                      "timestamp": "2026-04-28T08:19:26.058Z"
+                    }
+                  },
+                  "missingTenant": {
+                    "value": {
+                      "error_code": "AUTHENTICATION_FAILED",
+                      "message": "Invalid token: missing tenant information",
+                      "timestamp": "2026-04-28T08:19:26.058Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponse"
+                },
+                "example": {
+                  "error_code": "AUTHORIZATION_FAILED",
+                  "statusCode": 403,
+                  "message": "Request blocked: your account does not have permission to access this resource via the API. Please contact your CXone administrator.",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "errorCode": "JOB_NOT_FOUND",
+                  "message": "Interaction ingestion job was not found",
+                  "jobId": "job-123"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsErrorResponse"
+                },
+                "example": {
+                  "error_code": "TOO_MANY_REQUESTS",
+                  "statusCode": 429,
+                  "message": "Too many requests",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {"$ref": "#/components/schemas/InternalServerErrorResponse"},
+                    {"$ref": "#/components/schemas/DatabaseErrorResponse"}
+                  ]
+                },
+                "examples": {
+                  "unexpectedAuthError": {
+                    "value": {
+                      "error_code": "INTERNAL_SERVER_ERROR",
+                      "statusCode": 500,
+                      "message": "An unexpected error occurred",
+                      "timestamp": "2026-04-28T08:19:26.058Z"
+                    }
+                  },
+                  "databaseError": {
+                    "value": {
+                      "message": "Failed to retrieve job",
+                      "error": "DynamoDB connection failure"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorResponse"
+                },
+                "example": {
+                  "error_code": "SERVICE_UNAVAILABLE",
+                  "statusCode": 503,
+                  "message": "Service unavailable",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction-ingestion-jobs/{jobId}/interactions": {
+      "get": {
+        "tags": ["StoreAndForwardGeneric"],
+        "summary": "List interactions for a job (with per-interaction statuses)",
+        "description": "Returns the list of interactions included in an ingestion job, along with per-interaction processing status and results.",
+        "operationId": "listJobInteractions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/jobId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Interactions page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobInteractionsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request (missing request headers)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingHeadersErrorResponse"
+                },
+                "example": {
+                  "error_code": "MISSING_HEADERS",
+                  "message": "Missing headers in request",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponse"
+                },
+                "examples": {
+                  "authenticationFailed": {
+                    "value": {
+                      "error_code": "AUTHENTICATION_FAILED",
+                      "statusCode": 401,
+                      "message": "Authentication failed",
+                      "timestamp": "2026-04-28T08:19:26.058Z"
+                    }
+                  },
+                  "missingTenant": {
+                    "value": {
+                      "error_code": "AUTHENTICATION_FAILED",
+                      "message": "Invalid token: missing tenant information",
+                      "timestamp": "2026-04-28T08:19:26.058Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponse"
+                },
+                "example": {
+                  "error_code": "AUTHORIZATION_FAILED",
+                  "statusCode": 403,
+                  "message": "Request blocked: your account does not have permission to access this resource via the API. Please contact your CXone administrator.",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "errorCode": "JOB_NOT_FOUND",
+                  "message": "Interaction ingestion job was not found",
+                  "jobId": "job-123"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsErrorResponse"
+                },
+                "example": {
+                  "error_code": "TOO_MANY_REQUESTS",
+                  "statusCode": 429,
+                  "message": "Too many requests",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {"$ref": "#/components/schemas/InternalServerErrorResponse"},
+                    {"$ref": "#/components/schemas/DatabaseErrorResponse"}
+                  ]
+                },
+                "examples": {
+                  "unexpectedAuthError": {
+                    "value": {
+                      "error_code": "INTERNAL_SERVER_ERROR",
+                      "statusCode": 500,
+                      "message": "An unexpected error occurred",
+                      "timestamp": "2026-04-28T08:19:26.058Z"
+                    }
+                  },
+                  "databaseError": {
+                    "value": {
+                      "message": "Failed to retrieve interactions",
+                      "error": "DynamoDB connection failure"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorResponse"
+                },
+                "example": {
+                  "error_code": "SERVICE_UNAVAILABLE",
+                  "statusCode": 503,
+                  "message": "Service unavailable",
+                  "timestamp": "2026-04-28T08:19:26.058Z"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "parameters": {
+      "jobId": {
+        "name": "jobId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "InteractionsIngestionManifest": {
+        "type": "object",
+        "required": ["schemaVersion", "interactions"],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "enum": ["1.0"]
+          },
+          "uploadUrlValidityMinutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 60,
+            "default": 5
+          },
+          "interactions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 400,
+            "items": {
+              "$ref": "#/components/schemas/InputInteraction"
+            }
+          }
+        }
+      },
+      "InputInteraction": {
+        "type": "object",
+        "required": ["externalInteractionId", "channelType", "direction", "startTime", "endTime", "externalContactId", "externalContactStartTime", "participants", "media"],
+        "properties": {
+          "externalInteractionId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Uniqueness key is (tenantId + systemId + externalInteractionId). systemId is resolved from the leadingAgent participant's systemName (within externalIdentifier) at job submission."
+          },
+          "channelType": {
+            "type": "string",
+            "enum": ["PHONE_CALL", "PHONE_CALL_IVR", "WORKITEM", "EMAIL", "CHAT", "SMS", "FACEBOOK", "WHATSAPP", "TELEGRAM", "APPLE_BUSINESS", "LINE", "VIBER", "GOOGLE_BUSINESS", "SLACK", "MICROSOFT_TEAMS"]
+          },
+          "direction": {
+            "type": "string",
+            "enum": ["INBOUND", "OUTBOUND", "INTERNAL"]
+          },
+          "startTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "wrapUpTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Relevant when there is SCREEN media referenced. Must be greater than or equal to endTime."
+          },
+          "externalContactId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "externalContactStartTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hasMultipleInteractions": {
+            "type": "boolean",
+            "default": false
+          },
+          "isFirstInteraction": {
+            "type": "boolean",
+            "default": true
+          },
+          "subject": {
+            "type": "string"
+          },
+          "participants": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/Participant"
+            }
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Media"
+            }
+          },
+          "businessData": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusinessData"
+            }
+          }
+        }
+      },
+      "Participant": {
+        "type": "object",
+        "required": ["participantType", "participantIdentifier", "isLeadingAgentUser", "participantMediaReferences"],
+        "properties": {
+          "participantType": {
+            "type": "string",
+            "enum": ["AGENT_USER", "CUSTOMER", "PARTICIPANT"]
+          },
+          "participantFrom": {
+            "type": "string",
+            "description": "Exactly one of participantFrom or participantTo is required."
+          },
+          "participantTo": {
+            "type": "string",
+            "description": "Exactly one of participantFrom or participantTo is required."
+          },
+          "participantIdentifier": {
+            "type": "string"
+          },
+          "isLeadingAgentUser": {
+            "type": "boolean"
+          },
+          "externalIdentifier": {
+            "$ref": "#/components/schemas/ExternalIdentifier",
+            "description": "Required for AGENT_USER participants. Must be pre-defined in CXone."
+          },
+          "participantMediaReferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParticipantMediaReference"
+            }
+          }
+        }
+      },
+      "ExternalIdentifier": {
+        "type": "object",
+        "required": ["systemName", "identifierType", "value"],
+        "properties": {
+          "systemName": {
+            "type": "string"
+          },
+          "identifierType": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "systemId": {
+            "type": "string"
+          }
+        }
+      },
+      "ParticipantMediaReference": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string"
+          },
+          "streamId": {
+            "type": "integer"
+          }
+        }
+      },
+      "Media": {
+        "type": "object",
+        "required": ["mediaId", "mediaType", "startTime", "endTime"],
+        "properties": {
+          "mediaId": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": ["TEXT", "AUDIO", "SCREEN", "ATTACHMENT"]
+          },
+          "fileName": {
+            "type": "string",
+            "description": "Relevant for AUDIO, SCREEN, and ATTACHMENT media types."
+          },
+          "fileType": {
+            "type": "string"
+          },
+          "checksum": {
+            "$ref": "#/components/schemas/Checksum",
+            "description": "Required for AUDIO, SCREEN, and ATTACHMENT media types."
+          },
+          "content": {
+            "type": "string",
+            "description": "For TEXT media only. Inline content."
+          },
+          "startTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mediaLocation": {
+            "type": "string"
+          }
+        }
+      },
+      "Checksum": {
+        "type": "object",
+        "required": ["algorithm", "value"],
+        "properties": {
+          "algorithm": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "BusinessData": {
+        "type": "object",
+        "required": ["key", "value"],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Must be pre-defined in CXone."
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateJobResponse": {
+        "type": "object",
+        "required": ["tenantId", "jobId", "status", "creationTime", "completionTime", "interactionCounters"],
+        "properties": {
+          "tenantId": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "jobId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CreateJobStatus"
+          },
+          "creationTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completionTime": {
+            "type": "null"
+          },
+          "uploadUrlValidityMinutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 60,
+            "default": 5
+          },
+          "mediaUploadUrls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaUploadUrl"
+            }
+          },
+          "interactionCounters": {
+            "$ref": "#/components/schemas/InteractionCounters"
+          }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "required": ["tenantId", "jobId", "status", "creationTime", "completionTime", "interactionCounters"],
+        "properties": {
+          "tenantId": {
+            "type": "string"
+          },
+          "jobId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "creationTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completionTime": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "interactionCounters": {
+            "$ref": "#/components/schemas/InteractionCounters"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JobStatus": {
+        "type": "string",
+        "description": "Job-level status: RUNNING (at least one interaction non-final), SUCCEEDED (all succeeded), PARTIALLY_SUCCEEDED (mix of succeeded and failed), FAILED (all failed).",
+        "enum": ["RUNNING", "SUCCEEDED", "PARTIALLY_SUCCEEDED", "FAILED"]
+      },
+      "CreateJobStatus": {
+        "type": "string",
+        "description": "Job-level status for create-job response; RUNNING means at least one interaction is non-final, FAILED means all interactions failed.",
+        "enum": ["RUNNING", "FAILED"]
+      },
+      "JobInteractionsPage": {
+        "type": "object",
+        "required": ["tenantId", "jobId", "interactions"],
+        "properties": {
+          "tenantId": {
+            "type": "string"
+          },
+          "jobId": {
+            "type": "string"
+          },
+          "interactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InteractionStatusView"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "InteractionStatusView": {
+        "type": "object",
+        "required": ["systemName", "interactionId", "status"],
+        "properties": {
+          "systemName": {
+            "type": "string",
+            "description": "Display name of the source system (from leadingAgent's externalIdentifier)",
+            "examples": ["Acme Recording System"]
+          },
+          "interactionId": {
+            "type": "string",
+            "description": "Source system interaction identifier (externalInteractionId from input)"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InteractionStatus"
+          },
+          "finalizedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errorCode": {
+            "$ref": "#/components/schemas/InteractionErrorCode"
+          },
+          "errorMessage": {
+            "type": "string"
+          },
+          "mediaExpectedCount": {
+            "type": "integer"
+          },
+          "mediaUploadedCount": {
+            "type": "integer"
+          },
+          "scanResults": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "InteractionStatus": {
+        "type": "string",
+        "description": "Interaction-level status lifecycle: PROCESSING (initial), WAITING_FOR_MEDIA_UPLOAD (awaiting media), SUCCEEDED (final success), FAILED (final failure).",
+        "enum": ["PROCESSING", "WAITING_FOR_MEDIA_UPLOAD", "SUCCEEDED", "FAILED"]
+      },
+      "InteractionErrorCode": {
+        "type": "string",
+        "description": "Error code when status is FAILED. When errorCode is MALWARE_DETECTED or TIME_LIMIT_EXCEEDED, the interaction is removed from the deduplication table to allow re-ingestion after remediation.",
+        "examples": ["TIME_LIMIT_EXCEEDED", "MALWARE_DETECTED", "AGENT_NOT_FOUND", "INVALID_SCHEMA", "MEDIA_VALIDATION_FAILED"]
+      },
+      "MediaUploadUrl": {
+        "type": "object",
+        "properties": {
+          "systemName": {
+            "type": "string"
+          },
+          "interactionId": {
+            "type": "string",
+            "description": "Source system interaction identifier"
+          },
+          "mediaId": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": ["TEXT", "AUDIO", "SCREEN", "ATTACHMENT"]
+          },
+          "uploadUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "httpMethod": {
+            "type": "string",
+            "enum": ["PUT"]
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "uploadUrlExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "maxSizeBytes": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "InteractionCounters": {
+        "type": "object",
+        "required": ["total", "succeeded", "failed", "inProgress"],
+        "description": "Total number of interactions in job, number that have succeeded, failed, or are still in progress.",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "succeeded": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "inProgress": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["errorCode", "message", "jobId"],
+        "properties": {
+          "errorCode": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "jobId": {
+            "type": "string"
+          }
+        }
+      },
+      "BadRequestErrorResponse": {
+        "type": "object",
+        "required": ["error_code", "statusCode", "message", "timestamp"],
+        "properties": {
+          "error_code": {
+            "type": "string",
+            "description": "Application error code returned by header/multipart/file/schema/system validation",
+            "examples": ["MISSING_HEADERS", "MISSING_CONTENT_TYPE", "MISSING_FILE_BOUNDARY", "Bad Request", "INVALID_ZIP_FILE", "INVALID_JSON_CONTENT", "INVALID_INPUT_EVENT_TYPE", "INVALID_INPUT", "SYSTEM_NOT_FOUND"]
+          },
+          "statusCode": {
+            "type": "integer",
+            "enum": [400]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UnauthorizedErrorResponse": {
+        "type": "object",
+        "required": ["error_code", "message", "timestamp"],
+        "description": "Authentication failed",
+        "properties": {
+          "error_code": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer",
+            "enum": [401]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ForbiddenErrorResponse": {
+        "type": "object",
+        "required": ["error_code", "statusCode", "message", "timestamp"],
+        "description": "Authorization failed",
+        "properties": {
+          "error_code": {
+            "type": "string",
+            "examples": ["AUTHORIZATION_FAILED"]
+          },
+          "statusCode": {
+            "type": "integer",
+            "enum": [403]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PayloadTooLargeErrorResponse": {
+        "type": "object",
+        "required": ["error_code", "statusCode", "message", "timestamp"],
+        "properties": {
+          "error_code": {
+            "type": "string",
+            "examples": ["PAYLOAD_TOO_LARGE"]
+          },
+          "statusCode": {
+            "type": "integer",
+            "enum": [413]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TooManyRequestsErrorResponse": {
+        "type": "object",
+        "required": ["error_code", "statusCode", "message", "timestamp"],
+        "properties": {
+          "error_code": {
+            "type": "string",
+            "examples": ["TOO_MANY_REQUESTS"]
+          },
+          "statusCode": {
+            "type": "integer",
+            "enum": [429]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InternalServerErrorResponse": {
+        "type": "object",
+        "required": ["error_code", "statusCode", "message", "timestamp"],
+        "properties": {
+          "error_code": {
+            "type": "string",
+            "examples": ["INTERNAL_SERVER_ERROR"]
+          },
+          "statusCode": {
+            "type": "integer",
+            "enum": [500]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ServiceUnavailableErrorResponse": {
+        "type": "object",
+        "required": ["error_code", "statusCode", "message", "timestamp"],
+        "properties": {
+          "error_code": {
+            "type": "string",
+            "examples": ["SERVICE_UNAVAILABLE"]
+          },
+          "statusCode": {
+            "type": "integer",
+            "enum": [503]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MissingHeadersErrorResponse": {
+        "type": "object",
+        "required": ["error_code", "message", "timestamp"],
+        "properties": {
+          "error_code": {
+            "type": "string",
+            "examples": ["MISSING_HEADERS"]
+          },
+          "message": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DatabaseErrorResponse": {
+        "type": "object",
+        "required": ["message", "error"],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+};
+
+    Redoc.init(spec, {
+      scrollYOffset: 0,
+      theme: {
+        colors: {
+          primary: { main: '#0052CC' }
+        },
+        typography: {
+          fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+          headings: { fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }
+        },
+        rightPanel: {
+          backgroundColor: '#263238'
+        }
+      }
+    }, document.getElementById('redoc-container'));
+  </script>
+</body>
+</html>
